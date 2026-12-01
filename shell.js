@@ -135,4 +135,91 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; renderBar(); });
   window.addEventListener('appinstalled', function () { deferred = null; bar.hidden = true; });
   renderBar();
+  /* ---------- v52 (12/1/26): checkout reminders (phone notifications) ----------
+     The app in the frame says hello with the public key and the name on this phone. This page asks the phone for
+     permission (only a tap on this page can), subscribes, and hands the subscription back to the frame, which saves it.
+     Who is offered reminders is set in the app's Settings tab (push_mode: off / beta = team page only / on). */
+  var PT = {
+    en: { offT: 'Checkout reminders', offS: 'Get a reminder on this phone if you forget to check out.', on: 'Turn on',
+          iosS: 'To get checkout reminders, add Coast to your home screen first.', how: 'How',
+          okT: 'Reminders are on', okS: 'This phone will get a reminder if you forget to check out.', test: 'Send test',
+          sent: 'Test sent. It should show up in a few seconds.', bad: 'The test did not go through. Tell Jon.',
+          name: 'Type your name and check in once. Reminders turn on after that.', err: 'Could not turn on reminders. Try again later.' },
+    es: { offT: 'Recordatorios de salida', offS: 'Reciba un aviso en este teléfono si olvida registrar su salida.', on: 'Activar',
+          iosS: 'Para recibir recordatorios, primero agregue Coast a su pantalla de inicio.', how: 'Cómo',
+          okT: 'Recordatorios activados', okS: 'Este teléfono recibirá un aviso si olvida registrar su salida.', test: 'Probar',
+          sent: 'Prueba enviada. Debe aparecer en unos segundos.', bad: 'La prueba no llegó. Avise a Jon.',
+          name: 'Escriba su nombre y regístrese una vez. Después se activan los recordatorios.', err: 'No se pudieron activar. Intente más tarde.' },
+    pl: { offT: 'Przypomnienia o wymeldowaniu', offS: 'Otrzymaj przypomnienie na ten telefon, jeśli zapomnisz się wymeldować.', on: 'Włącz',
+          iosS: 'Aby dostawać przypomnienia, najpierw dodaj Coast do ekranu głównego.', how: 'Jak',
+          okT: 'Przypomnienia włączone', okS: 'Ten telefon dostanie przypomnienie, jeśli zapomnisz się wymeldować.', test: 'Test',
+          sent: 'Test wysłany. Powinien pojawić się za kilka sekund.', bad: 'Test nie dotarł. Powiedz Jonowi.',
+          name: 'Wpisz imię i zamelduj się raz. Potem przypomnienia się włączą.', err: 'Nie udało się włączyć. Spróbuj później.' }
+  };
+  function pt(k) { var L = (hello && PT[hello.lang]) ? hello.lang : lang; return (PT[L] || PT.en)[k] || PT.en[k]; }
+  var BELL = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+  var canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  var hello = null, appWin = null, appOrigin = '', current = null, sentFor = null, pushMsg = '';
+  var pbar = document.createElement('div'); pbar.className = 'install'; pbar.hidden = true;
+  document.body.insertBefore(pbar, frame);
+  function pushSnoozed() { var s = +(store('coast_push_later') || 0); return s && Date.now() - s < 3 * 864e5; }
+  function pushWanted() { return !!(hello && hello.key && (hello.push === 'on' || (hello.push === 'beta' && mode === 'team'))); }
+  function keyBytes(b64) {
+    var s = String(b64).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var raw = atob(s), out = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out;
+  }
+  function sameKey(sub, key) {
+    try { var a = new Uint8Array(sub.options.applicationServerKey), b = keyBytes(key); if (a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; } catch (e) { return true; }
+  }
+  function device() { return (isIOS ? 'iPhone' : isAndroid ? 'Android' : 'Computer') + (standalone ? ' (home screen)' : ' (browser)'); }
+  function toApp(m) { if (appWin && appOrigin) appWin.postMessage(m, appOrigin); }
+  function pushBar(kind) {
+    if (!kind) { pbar.hidden = true; return; }
+    var title = kind === 'on' ? pt('okT') : pt('offT');
+    var sub = kind === 'offer' ? pt('offS') : kind === 'ios' ? pt('iosS') : kind === 'on' ? (pushMsg || pt('okS')) : pt(kind);
+    var btn = kind === 'offer' ? pt('on') : kind === 'ios' ? pt('how') : kind === 'on' ? pt('test') : '';
+    pbar.innerHTML = '<div class="ib-row">' + BELL + '<div class="ib-txt"><b>' + title + '</b><span>' + sub + '</span></div>' +
+      (btn ? '<button type="button" class="ib-go" id="pb-go">' + btn + '</button>' : '') +
+      '<button type="button" class="ib-x" id="pb-x" aria-label="' + t('later') + '">×</button></div>';
+    pbar.hidden = false;
+    document.getElementById('pb-x').onclick = function () { if (kind !== 'on') store('coast_push_later', String(Date.now())); pbar.hidden = true; };
+    var go = document.getElementById('pb-go');
+    if (go) go.onclick = kind === 'offer' ? turnOn : kind === 'ios' ? showSteps : function () { pushMsg = '…'; pushBar('on'); toApp({ type: 'coast-push-test', endpoint: current && current.endpoint }); };
+  }
+  function subscribe(quiet) {
+    return navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (s) {
+        return (s && !sameKey(s, hello.key)) ? s.unsubscribe().then(function () { return null; }) : s;
+      }).then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(hello.key) }); });
+    }).then(function (s) {
+      var j = s.toJSON(); current = { endpoint: j.endpoint };
+      sentFor = hello.name;
+      toApp({ type: 'coast-push-sub', sub: { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, device: device(), quiet: quiet });
+    });
+  }
+  function turnOn() {
+    Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') { pushBar(null); return; }
+      return subscribe(false);
+    }).catch(function () { pushBar('err'); });
+  }
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin) || !e.data || typeof e.data !== 'object') return;
+    var d = e.data;
+    if (d.type === 'coast-hello') {
+      hello = d; appWin = e.source; appOrigin = e.origin;
+      if (!pushWanted()) { pushBar(null); return; }
+      if (!canPush) { if (isIOS && !standalone && !pushSnoozed()) { bar.hidden = true; pushBar('ios'); } else pushBar(null); return; }
+      if (Notification.permission === 'granted') { if (sentFor !== hello.name) subscribe(true).catch(function () {}); }
+      else if (Notification.permission === 'default' && !pushSnoozed()) pushBar('offer');
+      else if (pbar.hidden === false && Notification.permission === 'denied') pushBar(null);
+    } else if (d.type === 'coast-push-saved') {
+      if (d.ok) { if (!d.quiet) { pushMsg = ''; pushBar('on'); } }
+      else if (d.need === 'name') { sentFor = null; if (!d.quiet) pushBar('name'); }
+      else if (!d.quiet) pushBar('err');
+    } else if (d.type === 'coast-push-tested') {
+      pushMsg = d.ok ? pt('sent') : pt('bad'); pushBar('on');
+    }
+  });
 })();
