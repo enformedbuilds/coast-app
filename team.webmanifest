@@ -3,7 +3,7 @@
   "name": "Coast Team",
   "short_name": "Coast Team",
   "description": "Coast at Lake Shore East: daily check-in and reports for enFORMED Builds crews.",
-  "start_url": "/team.html",
+  "start_url": "/team",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
