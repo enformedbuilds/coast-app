@@ -144,17 +144,29 @@
           iosS: 'To get checkout reminders, add Coast to your home screen first.', how: 'How',
           okT: 'Reminders are on', okS: 'This phone will get a reminder if you forget to check out.', test: 'Send test',
           sent: 'Test sent. It should show up in a few seconds.', bad: 'The test did not go through. Tell Jon.',
-          name: 'Type your name and check in once. Reminders turn on after that.', err: 'Could not turn on reminders. Try again later.' },
+          name: 'Type your name and check in once. Reminders turn on after that.', err: 'Could not turn on reminders. Try again later.',
+          askT: 'Turn on checkout reminders', askS: 'Get a reminder on this phone if you forget to check out at the end of the day. Tap Turn on, then Allow.', later: 'Not now',
+          iosT: 'Get checkout reminders', iosB: 'iPhone only sends reminders to the Coast app on your home screen. Add it once, then open Coast from the icon.', showHow: 'Show me how',
+          blkT: 'Reminders are turned off on this phone', blkIos: 'Open Settings, tap Notifications, tap {app} and turn on Allow Notifications.',
+          blkAnd: 'Tap the icon to the left of the web address (or long-press the Coast icon and tap App info), open Notifications and allow them.', ok: 'OK' },
     es: { offT: 'Recordatorios de salida', offS: 'Reciba un aviso en este teléfono si olvida registrar su salida.', on: 'Activar',
           iosS: 'Para recibir recordatorios, primero agregue Coast a su pantalla de inicio.', how: 'Cómo',
           okT: 'Recordatorios activados', okS: 'Este teléfono recibirá un aviso si olvida registrar su salida.', test: 'Probar',
           sent: 'Prueba enviada. Debe aparecer en unos segundos.', bad: 'La prueba no llegó. Avise a Jon.',
-          name: 'Escriba su nombre y regístrese una vez. Después se activan los recordatorios.', err: 'No se pudieron activar. Intente más tarde.' },
+          name: 'Escriba su nombre y regístrese una vez. Después se activan los recordatorios.', err: 'No se pudieron activar. Intente más tarde.',
+          askT: 'Active los recordatorios de salida', askS: 'Reciba un aviso en este teléfono si olvida registrar su salida al final del día. Toque Activar y luego Permitir.', later: 'Ahora no',
+          iosT: 'Reciba recordatorios de salida', iosB: 'El iPhone solo envía recordatorios a la app Coast de su pantalla de inicio. Agréguela una vez y abra Coast desde el ícono.', showHow: 'Cómo hacerlo',
+          blkT: 'Los recordatorios están desactivados en este teléfono', blkIos: 'Abra Ajustes, toque Notificaciones, toque {app} y active Permitir notificaciones.',
+          blkAnd: 'Toque el ícono a la izquierda de la dirección web (o mantenga presionado el ícono de Coast y toque Información de la app), abra Notificaciones y permítalas.', ok: 'Entendido' },
     pl: { offT: 'Przypomnienia o wymeldowaniu', offS: 'Otrzymaj przypomnienie na ten telefon, jeśli zapomnisz się wymeldować.', on: 'Włącz',
           iosS: 'Aby dostawać przypomnienia, najpierw dodaj Coast do ekranu głównego.', how: 'Jak',
           okT: 'Przypomnienia włączone', okS: 'Ten telefon dostanie przypomnienie, jeśli zapomnisz się wymeldować.', test: 'Test',
           sent: 'Test wysłany. Powinien pojawić się za kilka sekund.', bad: 'Test nie dotarł. Powiedz Jonowi.',
-          name: 'Wpisz imię i zamelduj się raz. Potem przypomnienia się włączą.', err: 'Nie udało się włączyć. Spróbuj później.' }
+          name: 'Wpisz imię i zamelduj się raz. Potem przypomnienia się włączą.', err: 'Nie udało się włączyć. Spróbuj później.',
+          askT: 'Włącz przypomnienia o wymeldowaniu', askS: 'Otrzymaj przypomnienie na ten telefon, jeśli zapomnisz się wymeldować pod koniec dnia. Dotknij Włącz, potem Zezwól.', later: 'Nie teraz',
+          iosT: 'Otrzymuj przypomnienia o wymeldowaniu', iosB: 'iPhone wysyła przypomnienia tylko do aplikacji Coast na ekranie głównym. Dodaj ją raz i otwieraj Coast z ikony.', showHow: 'Pokaż jak',
+          blkT: 'Przypomnienia są wyłączone na tym telefonie', blkIos: 'Otwórz Ustawienia, dotknij Powiadomienia, dotknij {app} i włącz Pozwalaj na powiadomienia.',
+          blkAnd: 'Dotknij ikony po lewej stronie adresu (albo przytrzymaj ikonę Coast i dotknij Informacje o aplikacji), otwórz Powiadomienia i zezwól na nie.', ok: 'Rozumiem' }
   };
   function pt(k) { var L = (hello && PT[hello.lang]) ? hello.lang : lang; return (PT[L] || PT.en)[k] || PT.en[k]; }
   var BELL = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
@@ -162,7 +174,38 @@
   var hello = null, appWin = null, appOrigin = '', current = null, sentFor = null, pushMsg = '';
   var pbar = document.createElement('div'); pbar.className = 'install'; pbar.hidden = true;
   document.body.insertBefore(pbar, frame);
-  function pushSnoozed() { var s = +(store('coast_push_later') || 0); return s && Date.now() - s < 3 * 864e5; }
+  /* Jon 12/1: not required, but asked every time the app is opened until reminders are on (no snooze). */
+  var askedThisOpen = false, hiddenAt = 0;
+  function askSheet(kind) {
+    if (askedThisOpen || document.getElementById('push-sheet')) return;
+    askedThisOpen = true;
+    var body = kind === 'ask' ? pt('askS') : kind === 'ios' ? pt('iosB') : (isIOS ? pt('blkIos').replace('{app}', mode === 'team' ? 'Coast Team' : 'Coast') : pt('blkAnd'));
+    var main = kind === 'ask' ? pt('on') : kind === 'ios' ? pt('showHow') : pt('ok');
+    var sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'push-sheet';
+    sh.innerHTML = '<div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="ps-t">' +
+      '<div style="margin-bottom:10px">' + BELL + '</div>' +
+      '<h2 id="ps-t">' + (kind === 'ask' ? pt('askT') : kind === 'ios' ? pt('iosT') : pt('blkT')) + '</h2>' +
+      '<p>' + body + '</p>' +
+      '<button type="button" class="ib-go" id="ps-go" style="display:block;width:100%;box-sizing:border-box;text-align:center;padding:16px">' + main + '</button>' +
+      (kind !== 'blocked' ? '<button type="button" class="ib-x" id="ps-later" style="display:block;margin:12px auto 0;font-size:15px">' + pt('later') + '</button>' : '') +
+      '</div>';
+    document.body.appendChild(sh);
+    function close() { sh.remove(); }
+    document.getElementById('ps-go').onclick = function () { close(); if (kind === 'ask') turnOn(); else if (kind === 'ios') { bar.hidden = true; showSteps(); } };
+    var l = document.getElementById('ps-later'); if (l) l.onclick = close;
+  }
+  function evaluatePush() {
+    if (!pushWanted()) { pushBar(null); return; }
+    if (!canPush) { if (isIOS && !standalone) askSheet('ios'); return; }
+    var p = Notification.permission;
+    if (p === 'granted') { if (sentFor !== hello.name) subscribe(true).catch(function () {}); return; }
+    askSheet(p === 'denied' ? 'blocked' : 'ask');
+  }
+  // Coming back to the app after a while counts as opening it again.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) { askedThisOpen = false; if (hello) evaluatePush(); }
+  });
   function pushWanted() { return !!(hello && hello.key && (hello.push === 'on' || (hello.push === 'beta' && mode === 'team'))); }
   function keyBytes(b64) {
     var s = String(b64).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
@@ -183,7 +226,7 @@
       (btn ? '<button type="button" class="ib-go" id="pb-go">' + btn + '</button>' : '') +
       '<button type="button" class="ib-x" id="pb-x" aria-label="' + t('later') + '">×</button></div>';
     pbar.hidden = false;
-    document.getElementById('pb-x').onclick = function () { if (kind !== 'on') store('coast_push_later', String(Date.now())); pbar.hidden = true; };
+    document.getElementById('pb-x').onclick = function () { pbar.hidden = true; };
     var go = document.getElementById('pb-go');
     if (go) go.onclick = kind === 'offer' ? turnOn : kind === 'ios' ? showSteps : function () { pushMsg = '…'; pushBar('on'); toApp({ type: 'coast-push-test', endpoint: current && current.endpoint }); };
   }
@@ -209,11 +252,7 @@
     var d = e.data;
     if (d.type === 'coast-hello') {
       hello = d; appWin = e.source; appOrigin = e.origin;
-      if (!pushWanted()) { pushBar(null); return; }
-      if (!canPush) { if (isIOS && !standalone && !pushSnoozed()) { bar.hidden = true; pushBar('ios'); } else pushBar(null); return; }
-      if (Notification.permission === 'granted') { if (sentFor !== hello.name) subscribe(true).catch(function () {}); }
-      else if (Notification.permission === 'default' && !pushSnoozed()) pushBar('offer');
-      else if (pbar.hidden === false && Notification.permission === 'denied') pushBar(null);
+      evaluatePush();
     } else if (d.type === 'coast-push-saved') {
       if (d.ok) { if (!d.quiet) { pushMsg = ''; pushBar('on'); } }
       else if (d.need === 'name') { sentFor = null; if (!d.quiet) pushBar('name'); }
