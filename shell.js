@@ -228,7 +228,7 @@
   function toApp(m) { if (appWin && appOrigin) appWin.postMessage(m, appOrigin); }
   function flushRemind() { if (pendingRemind && appWin && appOrigin) { toApp({ type: 'coast-remind', kind: pendingRemind }); pendingRemind = null; } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
-    if (e.data && e.data.type === 'coast-remind') { pendingRemind = String(e.data.kind || ''); flushRemind(); }
+    if (e.data && e.data.type === 'coast-remind') { pendingRemind = String(e.data.kind || ''); remindOpen(); }
   });
   function pushBar(kind) {
     if (!kind) { pbar.hidden = true; return; }
@@ -289,7 +289,19 @@
     pl: { t: 'Coast TEST', p: 'Co chcesz wypróbować? Nic, co tu zrobisz, nie trafia do prawdziwych dzienników.', ex: 'Obecne funkcje', exS: 'Tak jak w aplikacji ekip dziś', nw: 'Nowe funkcje (beta)', nwS: 'Jeszcze nie udostępnione ekipom' }
   };
   function teamUrl(id) { return (standalone ? 'https://script.google.com/macros/s/' : 'https://script.google.com/a/macros/enformedbuilds.com/s/') + id + '/exec'; }
+  /* v60 (Jon 12/1): a tapped reminder in Coast TEST skips the chooser and opens New features (where the close-out page is),
+     then hands the reminder to that app once it has loaded. */
+  var curFeat = null, lastRemind = 0;
+  function remindOpen() {
+    if (mode === 'team') {
+      lastRemind = Date.now();
+      var sh = document.getElementById('ct-sheet'); if (sh) sh.remove();
+      if (curFeat !== 'new') { openApp('new'); return; }
+    }
+    flushRemind();
+  }
   function openApp(feat) {
+    curFeat = feat; appWin = null; appOrigin = '';
     hello = null; sentFor = null; askedThisOpen = false; pbar.hidden = true;
     frame.src = teamUrl(feat === 'new' ? BETA : TEST_EXISTING) + '?shell=team&test=1&feat=' + feat + '&t=' + Date.now();
   }
@@ -307,11 +319,12 @@
     Array.prototype.forEach.call(sh.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { lang = b.getAttribute('data-l'); store('coast_shell_lang', lang); sh.remove(); showChooser(); }; });
   }
   if (mode === 'team') {
-    showChooser();
+    if (pendingRemind) remindOpen(); else showChooser();
     var ctHidden = 0;
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { ctHidden = Date.now(); return; }
-      if (ctHidden && Date.now() - ctHidden > 30 * 60 * 1000) showChooser();
+      // a reminder tap also wakes the app: give it a moment, and skip the chooser when one just arrived
+      if (ctHidden && Date.now() - ctHidden > 30 * 60 * 1000) setTimeout(function () { if (!pendingRemind && Date.now() - lastRemind > 5000) showChooser(); }, 400);
     });
   }
 })();
