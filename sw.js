@@ -1,7 +1,7 @@
 /* Coast shell service worker: makes the shell installable and opens it even on a weak signal.
  * It only caches this site's own files. The app inside the frame always loads live from Google.
  * v2 (12/1/26): shows checkout reminders sent by the Coast app (standard web push). */
-var CACHE = 'coast-shell-v3';
+var CACHE = 'coast-shell-v4';
 var FILES = ['/', '/index.html', '/team.html', '/shell.css', '/shell.js', '/manifest.webmanifest', '/team.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon-32.png'];
 self.addEventListener('install', function (e) {
@@ -16,7 +16,8 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return; // never touch Google traffic
   // Network first, so updates show right away; fall back to the saved copy when offline.
-  e.respondWith(fetch(e.request).then(function (res) {
+  // v4: always ask the server for a fresh copy (GitHub Pages lets phones keep files up to 10 min), so a refresh shows updates right away.
+  e.respondWith(fetch(new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' })).then(function (res) {
     var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
     return res;
   }).catch(function () {
