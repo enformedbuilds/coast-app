@@ -292,6 +292,22 @@
   /* v60 (Jon 12/1): a tapped reminder in Coast TEST skips the chooser and opens New features (where the close-out page is),
      then hands the reminder to that app once it has loaded. */
   var curFeat = null, lastRemind = 0;
+  // v60: pick up a reminder the service worker noted when it was tapped (works even when its message got lost)
+  function checkRemindNote() {
+    if (!window.caches) return;
+    caches.open('coast-remind').then(function (c) {
+      return c.match('/__remind').then(function (r) {
+        if (!r) return;
+        return r.json().then(function (d) {
+          c.delete('/__remind');
+          if (d && d.kind && Date.now() - (d.t || 0) < 120000) { pendingRemind = String(d.kind); remindOpen(); }
+        });
+      });
+    }).catch(function () {});
+  }
+  checkRemindNote();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkRemindNote(); });
+  window.addEventListener('focus', checkRemindNote);
   function remindOpen() {
     if (mode === 'team') {
       lastRemind = Date.now();
@@ -324,7 +340,7 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { ctHidden = Date.now(); return; }
       // a reminder tap also wakes the app: give it a moment, and skip the chooser when one just arrived
-      if (ctHidden && Date.now() - ctHidden > 30 * 60 * 1000) setTimeout(function () { if (!pendingRemind && Date.now() - lastRemind > 5000) showChooser(); }, 400);
+      if (ctHidden && Date.now() - ctHidden > 30 * 60 * 1000) setTimeout(function () { if (!pendingRemind && Date.now() - lastRemind > 5000) showChooser(); }, 900);
     });
   }
 })();
