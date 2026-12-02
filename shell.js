@@ -108,7 +108,7 @@
     showSteps();
   }
 
-  function showSteps() {
+  function showSteps(note) {
     var browser = isIOS ? 'Safari' : 'Chrome';
     var steps = isIOS ? ['ios1', 'ios2', 'ios3'] : ['and1', 'and2', 'and3'];
     var sheet = document.createElement('div');
@@ -119,6 +119,7 @@
       ['en', 'es', 'pl'].map(function (l) { return '<button type="button" data-l="' + l + '" aria-pressed="' + (l === lang) + '">' + l.toUpperCase() + '</button>'; }).join('') +
       '</div>' +
       '<h2 id="sh-t">' + t(isIOS ? 'iosTitle' : 'andTitle') + '</h2>' +
+      (typeof note === 'string' && note ? '<p class="note" style="margin:0 0 10px;font-size:15px;color:var(--ink)">' + note + '</p>' : '') +
       '<p>' + t('iosIntro') + '</p>' +
       (inApp ? '<p class="note">' + t('inapp', { browser: browser }) + '</p>' : '') +
       '<ol>' + steps.map(function (k, i) { return '<li><i>' + (i + 1) + '</i><span>' + t(k) + '</span></li>'; }).join('') + '</ol>' +
@@ -179,19 +180,19 @@
   function askSheet(kind) {
     if (askedThisOpen || document.getElementById('push-sheet')) return;
     askedThisOpen = true;
-    var body = kind === 'ask' ? pt('askS') : kind === 'ios' ? pt('iosB') : (isIOS ? pt('blkIos').replace('{app}', mode === 'team' ? 'Coast Team' : 'Coast') : pt('blkAnd'));
-    var main = kind === 'ask' ? pt('on') : kind === 'ios' ? pt('showHow') : pt('ok');
+    var body = kind === 'ask' || kind === 'ios' ? pt('askS') : (isIOS ? pt('blkIos').replace('{app}', mode === 'team' ? 'Coast Team' : 'Coast') : pt('blkAnd'));
+    var main = kind === 'ask' || kind === 'ios' ? pt('on') : pt('ok');
     var sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'push-sheet';
     sh.innerHTML = '<div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="ps-t">' +
       '<div style="margin-bottom:10px">' + BELL + '</div>' +
-      '<h2 id="ps-t">' + (kind === 'ask' ? pt('askT') : kind === 'ios' ? pt('iosT') : pt('blkT')) + '</h2>' +
+      '<h2 id="ps-t">' + (kind === 'blocked' ? pt('blkT') : pt('askT')) + '</h2>' +
       '<p>' + body + '</p>' +
       '<button type="button" class="ib-go" id="ps-go" style="display:block;width:100%;box-sizing:border-box;text-align:center;padding:16px">' + main + '</button>' +
       (kind !== 'blocked' ? '<button type="button" class="ib-x" id="ps-later" style="display:block;margin:12px auto 0;font-size:15px">' + pt('later') + '</button>' : '') +
       '</div>';
     document.body.appendChild(sh);
     function close() { sh.remove(); }
-    document.getElementById('ps-go').onclick = function () { close(); if (kind === 'ask') turnOn(); else if (kind === 'ios') { bar.hidden = true; showSteps(); } };
+    document.getElementById('ps-go').onclick = function () { close(); if (kind === 'ask') turnOn(); else if (kind === 'ios') { bar.hidden = true; showSteps(pt('iosB')); } };
     var l = document.getElementById('ps-later'); if (l) l.onclick = close;
   }
   function evaluatePush() {
