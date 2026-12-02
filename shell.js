@@ -176,7 +176,7 @@
   var pbar = document.createElement('div'); pbar.className = 'install'; pbar.hidden = true;
   document.body.insertBefore(pbar, frame);
   /* Jon 12/1: not required, but asked every time the app is opened until reminders are on (no snooze). */
-  var askedThisOpen = false, hiddenAt = 0;
+  var askedThisOpen = false, hiddenAt = 0, wantLoud = false; // wantLoud: show 'Reminders are on' once the name is typed
   function askSheet(kind) {
     if (askedThisOpen || document.getElementById('push-sheet')) return;
     askedThisOpen = true;
@@ -199,7 +199,7 @@
     if (!pushWanted()) { pushBar(null); return; }
     if (!canPush) { if (isIOS && !standalone) askSheet('ios'); return; }
     var p = Notification.permission;
-    if (p === 'granted') { if (sentFor !== hello.name) subscribe(true).catch(function () {}); return; }
+    if (p === 'granted') { if (sentFor !== hello.name) subscribe(!wantLoud).catch(function () {}); return; }
     askSheet(p === 'denied' ? 'blocked' : 'ask');
   }
   // Coming back to the app after a while counts as opening it again.
@@ -255,8 +255,8 @@
       hello = d; appWin = e.source; appOrigin = e.origin;
       evaluatePush();
     } else if (d.type === 'coast-push-saved') {
-      if (d.ok) { if (!d.quiet) { pushMsg = ''; pushBar('on'); } }
-      else if (d.need === 'name') { sentFor = null; if (!d.quiet) pushBar('name'); }
+      if (d.ok) { if (!d.quiet) { wantLoud = false; pushMsg = ''; pushBar('on'); } }
+      else if (d.need === 'name') { sentFor = null; if (!d.quiet) { wantLoud = true; pushBar('name'); } }
       else if (!d.quiet) pushBar('err');
     } else if (d.type === 'coast-push-tested') {
       pushMsg = d.ok ? pt('sent') : pt('bad'); pushBar('on');

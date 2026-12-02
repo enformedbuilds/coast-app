@@ -1,7 +1,7 @@
 /* Coast shell service worker: makes the shell installable and opens it even on a weak signal.
  * It only caches this site's own files. The app inside the frame always loads live from Google.
  * v2 (12/1/26): shows checkout reminders sent by the Coast app (standard web push). */
-var CACHE = 'coast-shell-v5';
+var CACHE = 'coast-shell-v6';
 var FILES = ['/', '/index.html', '/team.html', '/shell.css', '/shell.js', '/manifest.webmanifest', '/team.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon-32.png'];
 self.addEventListener('install', function (e) {
