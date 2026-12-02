@@ -1,7 +1,8 @@
 /* Coast shell service worker: makes the shell installable and opens it even on a weak signal.
  * It only caches this site's own files. The app inside the frame always loads live from Google.
  * v2 (12/1/26): shows checkout reminders sent by the Coast app (standard web push). */
-var CACHE = 'coast-shell-v9';
+var CACHE = 'coast-shell-v10';
+var SW_VERSION = 'sw10';
 var FILES = ['/', '/index.html', '/team.html', '/shell.css', '/shell.js', '/manifest.webmanifest', '/team.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon-32.png'];
 self.addEventListener('install', function (e) {
@@ -45,9 +46,22 @@ self.addEventListener('notificationclick', function (e) {
     // v59: an open app gets the reminder kind as a message (it shows the close-out guide); otherwise open it with ?remind=.
     var kind = (e.notification.data && e.notification.data.kind) || '';
     for (var i = 0; i < list.length; i++) if (list[i].url.indexOf(self.location.origin) === 0 && 'focus' in list[i]) {
-      if (kind) try { list[i].postMessage({ type: 'coast-remind', kind: kind }); } catch (x) {}
-      return list[i].focus();
+      var w = list[i];
+      // v60: Coast TEST (team page): reload it at the reminder link, which opens the checkout page from a clean start.
+      // The crew page keeps the gentle message (a reload there could lose a report being typed).
+      if (kind && /\/team/.test(url) && 'navigate' in w) {
+        return w.focus().then(function (fw) { return (fw || w).navigate(url); }).catch(function () {
+          try { w.postMessage({ type: 'coast-remind', kind: kind }); } catch (x) {}
+        });
+      }
+      if (kind) try { w.postMessage({ type: 'coast-remind', kind: kind }); } catch (x) {}
+      return w.focus();
     }
     return self.clients.openWindow(url);
   }));
+});
+
+/* v60: the page can ask which service worker version is running (shows in Coast TEST to check updates reached the phone). */
+self.addEventListener('message', function (e) {
+  if (e.data && e.data.type === 'coast-ping' && e.source) try { e.source.postMessage({ type: 'coast-pong', v: SW_VERSION }); } catch (x) {}
 });

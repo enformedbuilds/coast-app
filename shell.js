@@ -23,7 +23,9 @@
   if (mode === 'crew') frame.src = URLS[mode] + '?shell=' + mode;
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+    // v60: check for a newer service worker on every open, and start receiving its messages right away
+    window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').then(function (r) { try { r.update(); } catch (x) {} }).catch(function () {}); });
+    try { navigator.serviceWorker.startMessages(); } catch (x) {}
   }
 
   /* ---------- install prompt ---------- */
@@ -238,6 +240,7 @@
     n.textContent = txt; clearTimeout(n._t); n._t = setTimeout(function () { n.remove(); }, 4000);
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'coast-pong') { remindNote('Coast TEST ready · shell 60e · ' + e.data.v); return; }
     if (e.data && e.data.type === 'coast-remind') { pendingRemind = String(e.data.kind || ''); remindOpen(); }
   });
   function pushBar(kind) {
@@ -345,6 +348,12 @@
     document.body.appendChild(sh);
     Array.prototype.forEach.call(sh.querySelectorAll('.ct-opt'), function (b) { b.onclick = function () { sh.remove(); openApp(b.getAttribute('data-f')); }; });
     Array.prototype.forEach.call(sh.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { lang = b.getAttribute('data-l'); store('coast_shell_lang', lang); sh.remove(); showChooser(); }; });
+  }
+  if (mode === 'team' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.ready.then(function (r) {
+      var c = navigator.serviceWorker.controller || r.active;
+      if (c) c.postMessage({ type: 'coast-ping' }); else remindNote('Coast TEST · shell 60e · no service worker yet');
+    }).catch(function () {});
   }
   if (mode === 'team') {
     if (pendingRemind) remindOpen(); else showChooser();
