@@ -264,6 +264,12 @@
     if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin) || !e.data || typeof e.data !== 'object') return;
     var d = e.data;
     if (d.type === 'coast-switch') { if (mode === 'team') showChooser(); return; }
+    // v60: the app found a newer build and nobody is mid-entry: reload just the app frame, in place (no close and reopen).
+    if (d.type === 'coast-reload') {
+      var u = String(frame.src || '').replace(/([?&])r=\d+/g, '').replace(/[?&]$/, '');
+      if (u) { hello = null; frame.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }
+      return;
+    }
     if (d.type === 'coast-hello') {
       hello = d; appWin = e.source; appOrigin = e.origin;
       flushRemind();
