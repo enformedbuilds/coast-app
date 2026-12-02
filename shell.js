@@ -15,6 +15,9 @@
   /* v55 (12/1/26): the team page is "Coast TEST". Every open asks: existing features (the version crews have) or
      new features (the beta deployment). Either way the app runs with test=1, so entries never reach the real logs. */
   var BETA = 'AKfycbxdtwREhJ7egoghP71jLewtmxwm9K0MhaGjqvvd4F-jGIAiNvBZlp9lB2lcleMa5CJa3w';
+  // v59: a tapped checkout reminder opens the app with ?remind=<kind>; the frame then shows the close-out guide.
+  var pendingRemind = null;
+  try { pendingRemind = new URLSearchParams(location.search).get('remind'); if (pendingRemind) history.replaceState(null, '', location.pathname); } catch (e) {}
   // Existing = a TEST copy pinned to the same features crews have (kept in step with the crew deployment on each publish).
   var TEST_EXISTING = 'AKfycbzITD4b0G6eivP2po77DeCn7xCWBCjW-nV7MX3PDOnTXrryiCqiOE01kLfhiihiWU4oiQ';
   if (mode === 'crew') frame.src = URLS[mode] + '?shell=' + mode;
@@ -223,6 +226,10 @@
   }
   function device() { return (isIOS ? 'iPhone' : isAndroid ? 'Android' : 'Computer') + (standalone ? ' (home screen)' : ' (browser)'); }
   function toApp(m) { if (appWin && appOrigin) appWin.postMessage(m, appOrigin); }
+  function flushRemind() { if (pendingRemind && appWin && appOrigin) { toApp({ type: 'coast-remind', kind: pendingRemind }); pendingRemind = null; } }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'coast-remind') { pendingRemind = String(e.data.kind || ''); flushRemind(); }
+  });
   function pushBar(kind) {
     if (!kind) { pbar.hidden = true; return; }
     var title = kind === 'on' ? pt('okT') : pt('offT');
@@ -259,6 +266,7 @@
     if (d.type === 'coast-switch') { if (mode === 'team') showChooser(); return; }
     if (d.type === 'coast-hello') {
       hello = d; appWin = e.source; appOrigin = e.origin;
+      flushRemind();
       evaluatePush();
     } else if (d.type === 'coast-push-saved') {
       if (d.ok) { if (!d.quiet) { wantLoud = false; pushMsg = ''; pushBar('on'); } }
