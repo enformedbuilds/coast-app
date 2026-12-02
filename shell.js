@@ -226,7 +226,17 @@
   }
   function device() { return (isIOS ? 'iPhone' : isAndroid ? 'Android' : 'Computer') + (standalone ? ' (home screen)' : ' (browser)'); }
   function toApp(m) { if (appWin && appOrigin) appWin.postMessage(m, appOrigin); }
-  function flushRemind() { if (pendingRemind && appWin && appOrigin) { toApp({ type: 'coast-remind', kind: pendingRemind }); pendingRemind = null; } }
+  function flushRemind() {
+    if (pendingRemind && appWin && appOrigin) { toApp({ type: 'coast-remind', kind: pendingRemind }); pendingRemind = null; remindNote('Opening checkout…'); }
+    else if (pendingRemind) remindNote('Reminder received, waiting for the app to load…');
+  }
+  // Coast TEST only: a short status line, so a test shows how far a tapped reminder got
+  function remindNote(txt) {
+    if (mode !== 'team') return;
+    var n = document.getElementById('rm-note');
+    if (!n) { n = document.createElement('div'); n.id = 'rm-note'; n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99;background:#0b2d6b;color:#fff;font:600 14px/1.3 system-ui,sans-serif;padding:10px 12px;text-align:center'; document.body.appendChild(n); }
+    n.textContent = txt; clearTimeout(n._t); n._t = setTimeout(function () { n.remove(); }, 4000);
+  }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'coast-remind') { pendingRemind = String(e.data.kind || ''); remindOpen(); }
   });
@@ -308,6 +318,8 @@
   checkRemindNote();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkRemindNote(); });
   window.addEventListener('focus', checkRemindNote);
+  // v60: when the app is already on screen as the reminder is tapped, no focus event fires, so also look every 1.5 s
+  setInterval(function () { if (!document.hidden) checkRemindNote(); }, 1500);
   function remindOpen() {
     if (mode === 'team') {
       lastRemind = Date.now();
