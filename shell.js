@@ -12,7 +12,12 @@
   };
   var mode = document.body.getAttribute('data-mode') === 'team' ? 'team' : 'crew';
   var frame = document.getElementById('app');
-  frame.src = URLS[mode] + '?shell=' + mode;
+  /* v55 (12/1/26): the team page is "Coast TEST". Every open asks: existing features (the version crews have) or
+     new features (the beta deployment). Either way the app runs with test=1, so entries never reach the real logs. */
+  var BETA = 'AKfycbxdtwREhJ7egoghP71jLewtmxwm9K0MhaGjqvvd4F-jGIAiNvBZlp9lB2lcleMa5CJa3w';
+  // Existing = a TEST copy pinned to the same features crews have (kept in step with the crew deployment on each publish).
+  var TEST_EXISTING = 'AKfycbzITD4b0G6eivP2po77DeCn7xCWBCjW-nV7MX3PDOnTXrryiCqiOE01kLfhiihiWU4oiQ';
+  if (mode === 'crew') frame.src = URLS[mode] + '?shell=' + mode;
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
@@ -89,8 +94,8 @@
   function renderBar() {
     if (standalone || snoozed() || !(isIOS || isAndroid || deferred)) { bar.hidden = true; return; }
     bar.innerHTML =
-      '<div class="ib-row"><img src="/icons/icon-192.png" alt="">' +
-      '<div class="ib-txt"><b>' + t('title') + '</b><span>' + t('sub') + '</span></div>' +
+      '<div class="ib-row"><img src="/icons/icon-192' + (mode === 'team' ? '-test' : '') + '.png" alt="">' +
+      '<div class="ib-txt"><b>' + (mode === 'team' ? t('title').replace('Coast', 'Coast TEST') : t('title')) + '</b><span>' + t('sub') + '</span></div>' +
       '<button type="button" class="ib-go" id="ib-go">' + t('go') + '</button>' +
       '<button type="button" class="ib-x" id="ib-x" aria-label="' + t('later') + '">×</button></div>';
     bar.hidden = false;
@@ -207,7 +212,7 @@
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) { askedThisOpen = false; if (hello) evaluatePush(); }
   });
-  function pushWanted() { return !!(hello && hello.key && (hello.push === 'on' || (hello.push === 'beta' && mode === 'team'))); }
+  function pushWanted() { return !!(hello && hello.key && (hello.push === 'on' || (hello.push === 'beta' && mode === 'team' && hello.feat === 'new'))); }
   function keyBytes(b64) {
     var s = String(b64).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
     var raw = atob(s), out = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out;
@@ -251,6 +256,7 @@
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin) || !e.data || typeof e.data !== 'object') return;
     var d = e.data;
+    if (d.type === 'coast-switch') { if (mode === 'team') showChooser(); return; }
     if (d.type === 'coast-hello') {
       hello = d; appWin = e.source; appOrigin = e.origin;
       evaluatePush();
@@ -262,4 +268,36 @@
       pushMsg = d.ok ? pt('sent') : pt('bad'); pushBar('on');
     }
   });
+  /* ---------- v55: Coast TEST chooser ---------- */
+  var CT = {
+    en: { t: 'Coast TEST', p: 'What do you want to try? Nothing you do here reaches the real logs.', ex: 'Existing features', exS: 'Same as the crew app today', nw: 'New features (beta)', nwS: 'Not released to crews yet' },
+    es: { t: 'Coast TEST', p: '¿Qué quiere probar? Nada de lo que haga aquí llega a los registros reales.', ex: 'Funciones actuales', exS: 'Igual que la app de las cuadrillas hoy', nw: 'Funciones nuevas (beta)', nwS: 'Aún no publicadas para las cuadrillas' },
+    pl: { t: 'Coast TEST', p: 'Co chcesz wypróbować? Nic, co tu zrobisz, nie trafia do prawdziwych dzienników.', ex: 'Obecne funkcje', exS: 'Tak jak w aplikacji ekip dziś', nw: 'Nowe funkcje (beta)', nwS: 'Jeszcze nie udostępnione ekipom' }
+  };
+  function teamUrl(id) { return (standalone ? 'https://script.google.com/macros/s/' : 'https://script.google.com/a/macros/enformedbuilds.com/s/') + id + '/exec'; }
+  function openApp(feat) {
+    hello = null; sentFor = null; askedThisOpen = false; pbar.hidden = true;
+    frame.src = teamUrl(feat === 'new' ? BETA : TEST_EXISTING) + '?shell=team&test=1&feat=' + feat + '&t=' + Date.now();
+  }
+  function showChooser() {
+    var old = document.getElementById('ct-sheet'); if (old) return;
+    var L = CT[lang] || CT.en;
+    var sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'ct-sheet';
+    sh.innerHTML = '<div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="ct-t">' +
+      '<div class="ib-lang" role="group" aria-label="Language">' + ['en', 'es', 'pl'].map(function (l) { return '<button type="button" data-l="' + l + '" aria-pressed="' + (l === lang) + '">' + l.toUpperCase() + '</button>'; }).join('') + '</div>' +
+      '<h2 id="ct-t">' + L.t + '</h2><p>' + L.p + '</p>' +
+      '<button type="button" class="ct-opt" data-f="existing"><b>' + L.ex + '</b><span>' + L.exS + '</span></button>' +
+      '<button type="button" class="ct-opt ct-new" data-f="new"><b>' + L.nw + '</b><span>' + L.nwS + '</span></button></div>';
+    document.body.appendChild(sh);
+    Array.prototype.forEach.call(sh.querySelectorAll('.ct-opt'), function (b) { b.onclick = function () { sh.remove(); openApp(b.getAttribute('data-f')); }; });
+    Array.prototype.forEach.call(sh.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { lang = b.getAttribute('data-l'); store('coast_shell_lang', lang); sh.remove(); showChooser(); }; });
+  }
+  if (mode === 'team') {
+    showChooser();
+    var ctHidden = 0;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { ctHidden = Date.now(); return; }
+      if (ctHidden && Date.now() - ctHidden > 30 * 60 * 1000) showChooser();
+    });
+  }
 })();

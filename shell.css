@@ -31,3 +31,11 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;font:500 15px
 .ib-lang button{all:unset;cursor:pointer;padding:6px 9px;font:700 12px/1 inherit;color:var(--muted)}
 .ib-lang button[aria-pressed="true"]{background:var(--ink);color:#fff}
 .note{font-size:13px;color:var(--muted);margin:-6px 0 14px}
+
+/* v55: Coast TEST (team page) */
+body[data-mode="team"]{background:#0b2d6b}
+.ct-opt{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:16px;margin:0 0 10px;border:2px solid var(--ink);background:#fff}
+.ct-opt b{display:block;font:800 15px/1.2 inherit;letter-spacing:.06em;text-transform:uppercase}
+.ct-opt span{display:block;color:var(--muted);font-size:14px;margin-top:3px}
+.ct-new{background:#0b2d6b;border-color:#0b2d6b;color:#fff}.ct-new span{color:rgba(255,255,255,.8)}
+.ct-opt:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
